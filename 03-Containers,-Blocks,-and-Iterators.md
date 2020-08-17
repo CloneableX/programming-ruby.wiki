@@ -406,7 +406,221 @@ end
 
 ### Ruby 与 C++ 和 Java 的比较
 
-****
+关于 Ruby 迭代器方式与 C++ 和 Java
+的对比就值用一节的内容进行讨论的。在 Ruby
+中，迭代器就是一个简单的方法，和其他的方法并没有什么不同，无论哪个位置调用
+`yield`
+都会生成一个新的值。使用迭代器也是代码块关联至方法的一个基本应用。不需要像 C++ 和 Java 一样，使用帮助类运送迭代器的状态。不止如此，在很多方面都表现出 Ruby 是一种易懂的语言。当你写一个 Ruby 程序时，你只关心如果完成工作，不需要关心如果搭建支持语言本身的脚手架。
+
+迭代器并不局限于访问数组和散列表中已经存在的数据。如同我们在 Fibonacci
+例子中看到的一样，一个迭代器可以返回一系列派生的数据。这种能力也被使用在
+Ruby 的输入/输出类中，它们会实现迭代器接口，用于在 I/O
+流中连续传输行（或者字节）。
+
+```ruby
+pen("testfile")
+f.each do |line|
+  print line
+end
+f.close
+```
+
+结果是
+
+```ruby
+This is line one
+This is line two
+This is line three
+And so on...
+```
+
+让我们再看看更多迭代器的实现。在 Smalltalk
+语言中也支持使用迭代器与容器进行协作。如果你叫 Smalltalk
+程序员对数组中的元素进行求和，他们应该会使用 `inject` 函数。
+
+```smalltalk
+sumOfValues              "Smalltalk method"
+    ^self values
+          inject: 0
+          into: [ :sum :element | sum + element value]
+```
+
+`inject` 如上面的例子一样使用。代码块第一次被调用时 `sum` 被作为
+`inject` 的参数使用（在这个例子中是零），`element`
+被赋值为数组的第一个元素。在接下来的调用中，`sum`
+被赋值为之前代码块返回的值。最后，`sum`
+就可以对数组元素求和了。`inject`
+中最后的值是代码块最后被调用返回的值。
+
+Ruby 没有 `inject`
+方法，但也可以很简便地完成这个任务。在下面的例子中，我们要添加到
+`Array` 类的方法在 100 页时会学习如何让它更加广泛适用。
+
+```ruby
+class Array
+  def inject(n)
+     each { |value| n = yield(n, value) }
+     n
+  end
+  def sum
+    inject(0) { |n, value| n + value }
+  end
+  def product
+    inject(1) { |n, value| n * value }
+  end
+end
+[ 1, 2, 3, 4, 5 ].sum      »15
+[ 1, 2, 3, 4, 5 ].product  »120
+```
+
+尽管代码块常常是迭代器调用的目标，但它们也有自己的用武之地。让我们再看些例子。
+
+### 事务中的代码块
+
+代码块可以用来定义一块必须在事务控制中运行的代码。例如，你通常会打开一个文件然后对其内容进行操作，在完成之后想要确认是否已经将文件关闭。尽管你可以使用传统的代码完成这个任务，不过可以使用一个参数使文件自动关闭。我们可以通过代码块实现。一种幼稚的实现（忽略持有错误）可能如同下面的例子一样。
+
+```ruby
+class File
+  def File.openAndProcess(*args)
+    f = File.open(*args)
+    yield f
+    f.close()
+  end
+end
+
+File.openAndProcess("testfile", "r") do |aFile|
+  print while aFile.gets
+end
+```
+
+结果是
+
+```ruby
+This is line one
+This is line two
+This is line three
+And so on...
+```
+
+这个小例子说明了一些技术。`openAndProcess`
+是一个类方法，它可以被任何指定的 `File`
+对象单独调用。我们希望它能够接收和 `File.opne`
+方法一样的参数，但我们并不关心参数是什么。因此，我们把参数特别指定为
+`*args`，表示将此方法接收到的所有参数都使用数组收集。我们再调用
+`File.open` 方法，将 `*args`
+作为参数。然后会将参数数组展开为单独的参数。最终结果就是
+`openAndProcess` 透明地将接收到的参数全部传递给 `File.opne` 方法。
+
+一旦文件已经被打开，`openAndProcess` 就会调用
+`yield`，将开启的文件对象传递给代码块。当代码块返回时，就会将文件关闭。通过这种方式，关闭一个开启的文件的行为从用户处移交给了文件对象本身。
+
+最后，这个例子使用 `do...end`
+定义了一个代码块。在这个标注和花括号之间的不同就是优先级不同，`do...end`
+的优先级比 `{...}` 的更低。我们会在 234 页继续讨论。
+
+由文件管理它们自己的生命周期这种技术是非常有用的，并且在 Ruby 中 `File`
+也直接支持这种技术。如果 `File.opne`
+已经关联一个代码块，这个代码块将会被文件对象调用，并且当代码块停止时文件也会自动关闭。这点非常有趣，它意味着
+`File.opne`
+有两种不同的行为，当通过代码块调用时，它执行代码块并且关闭文件，当没有代码块可以调用时，它返回文件对象。我们可以通过
+`Kernel::bolck_given?`
+方法做到，当代码块被分配给当前方法时这个方法会返回
+`true`。当使用它后，你就可以实现 `File.open`
+方法（再一次说明，忽略出现错误的情况），如同接下来的例子一样。
+
+```ruby
+class File
+  def File.myOpen(*args)
+    aFile = File.new(*args)
+    # If there's a block, pass in the file and close
+    # the file when it returns
+    if block_given?
+      yield aFile
+      aFile.close
+      aFile = nil
+    end
+    return aFile
+  end
+end
+```
+
+### 代码块的闭包
+
+让我们回到点唱机的讨论（还记得点唱机吗？）。一些时候我们需要运行代码控制用户接口，比如用户选歌或者控制点唱机的按钮。我们需要为这些按钮分配行为，比如按下
+`STOP`
+按钮就让音乐停止。如果要实现此功能，使用代码块是比较方便的方式。我们假设已经有硬件实现了
+Ruby 的继承，并且将基础的按钮类给了我们。（我们会在 169 页讨论继承
+Ruby）。
+
+```ruby
+bStart = Button.new("Start")
+bPause = Button.new("Pause")
+# ...
+```
+
+当用户点击我们的按钮时会发生什么？在 `Button`
+类中，硬件元件会操作东西直到进行回调方法，也就是 `buttonPressed`
+会被调用。前面的方法中，通过创建 `Button`
+的子类添加函数，每个子类都会实现自己的 `buttonPressed` 方法。
+
+```ruby
+class StartButton < Button
+  def initialize
+    super("Start")       # invoke Button's initialize
+  end
+  def buttonPressed
+    # do start actions...
+  end
+end
+
+bStart = StartButton.new
+```
+
+但这里有两个问题。首先，这会导致大量的子类。如果 `Button`
+的接口发生变化可能会导致大量的维护工作。其次，当一个按钮被按下的动作传递到错误的层级时，不应该是按钮的失败，而是使用按钮的点唱机的失败。我们可以用代码块处理这些问题。
+
+```ruby
+class JukeboxButton < Button
+  def initialize(label, &action)
+    super(label)
+    @action = action
+  end
+  def buttonPressed
+    @action.call(self)
+  end
+end
+
+bStart = JukeboxButton.new("Start") { songList.start }
+bPause = JukeboxButton.new("Pause") { songList.pause }
+```
+
+关键是 `JukeboxButton#initialize`
+的第二个参数。如果方法定义的最后一个参数是以 `&` 符号开头（比如
+`&action`），Ruby 会查找方法被调用时的代码块。代码块由 `Proc`
+类转换并且赋值给参数。然后你可以将参数作为其它的参数作用。在我们的例子中，我们将它赋值给
+`@action` 实例参数。当 `buttonPressed`
+方法中进行回调方法的调用时，我们可以用 `Proc#call`
+对代码块进行调用。
+
+因此当我们创建一个 `Proc`
+对象时需要做哪些正确的事？有趣的事情不止代码块。在代码块被定义的地方分配一个代码块是所有的上下文（然后再是一个
+`Proc` 对象），`self`
+的值，一个方法，变量和区域中的常量。Ruby
+中的一部分魔法就是代码块能够使用原始区域的信息，即使我们进行定义的环境消失了。在其它语言中这种现象叫做闭包。
+
+```ruby
+def nTimes(aThing)
+  return proc { |n| aThing * n }
+end
+p1 = nTimes(23)
+p1.call(3)            »69
+p1.call(4)            »92
+p2 = nTimes("Hello ")
+p2.call(3)            »"Hello Hello Hello "
+```
+
+`nTimes` 返回了 `Proc` 对象，其中包含方法的参数
+`aThing`。即使参数已经脱离了代码块调用的作用域，参数也可以继续在代码块中被访问。
 
 > 本文翻译自《Programming Ruby》，主要目的是自己学习使用，文中翻译不到位之处烦请指正，如需转载请注明出处
 >
