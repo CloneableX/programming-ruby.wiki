@@ -120,6 +120,73 @@ end
 
 ## 字符串
 
+Ruby 中的字符串就是单纯的 8
+比特的字节序列。字符串通常保存可打印的字符，但这还是必要条件，因为字符串也可以保存二进制数据。字符串是
+`String` 类的对象。
+
+字符串通过用字符表达式表达，在引号之间的字符就是字符串。因为二进制数据在源码中较难表示的，你可以在字符串中使用转义字符处理。每一个二进制数据在编译阶段都会被相应的二进制值替换。在不同引号的字符串中会有不同级别的替换执行等级。在单引号字符串中，两个连续反斜杠会被一个反斜杠替换，一个反斜杠加单引号会转换成一个单引号。
+
+```ruby
+'escape using "\\"'   »escape using "\"
+'That\'s right'       »That's right
+```
+
+双引号字符串支持一堆转义序列。最常用的应该是
+`\n`，可以用来换行。203 页的表 18.2
+展示了完整列表。而且，你可以在字符串中使用 Ruby 表达式 `#{ expr }`
+进行替换。如果表达式只是一个全局变量或者一个类变量，或者一个实例变量，这些情形都可以忽略花括号。
+
+```ruby
+"Seconds/day: #{24*60*60}"      »Seconds/day: 86400
+"#{'Ho! '*3}Merry Christmas"Ho  »Ho! Ho! Ho! Merry Christmas
+"This is line #$."              »This is line 3
+```
+
+还有更多的方式可以构造字符串，包括 %q，%Q 和 here document。
+
+%q 和 %Q 分别表示单引号和双引号的字符串。
+
+```ruby
+%q/general single-quoted string/      »general single-quoted string
+%Q!general double-quoted Stringing!   »general double-quoted string
+%Q{Seconds/day: #{24*60*60}}          »Seconds/day: 86400
+```
+
+字符 `q` 和 `Q`
+后跟随的字符是一个分隔符。如果它是一个左花括号，左中括号，中小括号或者小于符号，一直到相应的闭符号内的代码都会被作为字符串读取。其他的情况就是直到相同的分隔符之间都会被认为是一个字符串。
+
+接着，你可以通过 here document 创建字符串。
+
+```ruby
+aString = <<END_OF_STRING
+    The body of the string
+    is the input lines up to
+    one ending with the same
+    text that followed the '<<'
+END_OF_STRING
+```
+
+here document 由跟随在 `<<`
+字符后的标记间的字符串组成，但不包含标记字符。一般情况下，第一行的起始就是标记符。如果你在
+`<<` 后跟随减号，你就可以缩进标识符。
+
+```ruby
+print <<-STRING1, <<-STRING2
+   Concat
+   STRING1
+      enate
+      STRING2
+```
+
+结果是
+
+```ruby
+     Concat
+        enate
+```
+
+### 使用字符串工作
+
 > 本文翻译自《Programming Ruby》，主要目的是自己学习使用，文中翻译不到位之处烦请指正，如需转载请注明出处
 >
 > 本章原文为
