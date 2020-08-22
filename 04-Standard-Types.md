@@ -187,6 +187,299 @@ print <<-STRING1, <<-STRING2
 
 ### 使用字符串工作
 
+`String` 应该是 Ruby 中最大的类了，总共在超过 75
+个方法。我们无法在此节全部说到，不过在库中已经有完全的列表。现在我们要了解一下字符串的常用用法，也就是那些每天都会使用到的东西。
+
+让我们回到点唱机的话题上。尽管它在设计时是打算连接网络的，但它也将一些常用歌曲拷贝到本地存储上。因为这样做可以在松鼠咬断我们的网线时点唱机还可以继续工作。
+
+由于一些历史原因，歌曲列表会一行一行地存储在文件中。每行都会包含歌曲文件名称，歌曲描述，作者以及歌曲标题，每一项内容都会被竖线分隔。文件的内容如下：
+
+```ruby
+/jazz/j00132.mp3  | 3:45 | Fats     Waller     | Ain't Misbehavin'
+/jazz/j00319.mp3  | 2:58 | Louis    Armstrong  | Wonderful World
+/bgrass/bg0732.mp3| 4:09 | Strength in Numbers | Texas Red
+         :            :           :                   :
+```
+
+看到这些数据，我们会清晰地认识到，我们会使用 `String`
+类的许多方法提取和格式化数据，之后再基于这些数据创建 `Song`
+对象。基于最少步骤，我们需要按如下进行：
+
+  - 将每行分解为字段
+  - 将播放时间从 `mm:ss` 转换为秒
+  - 从作者名称中移除无用的空格
+
+我们的第一个任务是将每行分解为字段，`String#split`
+能够很好的完成这项工作。这个任务中，我们会通过正则表达式 `/\s*\|\s*/`
+根据竖线分解数据为字段。但是因为从文件中读取的数据在结尾都会有换行符，所以在我们分解数据前要用 `String#chomp` 去除换行符。
+
+```ruby
+songs = SongList.new
+
+songFile.each do |line|
+  file, length, name, title = line.chomp.split(/\s*\|\s*/)
+  songs.append Song.new(title, name, length)
+end
+puts songs[1]
+```
+
+结果是
+
+```ruby
+Song: Wonderful World--Louis    Armstrong (2:58)
+```
+
+不幸的是，创建歌曲列表文件的人在输入作者名称时包含了许多多余的空格。这显示时会很丑，因此在我们使用这个值之前最好把多余的空格去除掉。有很多办法能够解决这个问题，不过最简便的是
+`String#squeeze`
+方法，它可以去除指定的重复字符。我们等下会使用 `squeeze!`
+方法完成这个任务，它可以替换被修改的字符串。
+
+```ruby
+songs = SongList.new
+
+songFile.each do |line|
+  file, length, name, title = line.chomp.split(/\s*\|\s*/)
+  name.squeeze!(" ")
+  songs.append Song.new(title, name, length)
+end
+puts songs[1]
+```
+
+结果是：
+
+```ruby
+Song: Wonderful World--Louis Armstrong (2:58)
+```
+
+最后还遗留一个小问题，播放时长在文件中在存储的是
+2:58，但我们希望显示为秒数—— 178 秒。我们需要再次使用 `split`
+方法，这次会把根据冒号进行分隔。
+
+```ruby
+mins, secs = length.split(/:/)
+```
+
+不过我们打算用另外一个方法。`String#scan` 和 `split`
+方法是相似的，也是通过一个模式进行分割。但是与 `split`
+不一样的是，`scan`
+是获取与你填写的模式相匹配的内容。在这个任务中，我们想通过匹配一个或者多个数字为获取分钟和秒数的部分。一个或多个数字可以通过
+`/\d+/` 进行匹配。
+
+```ruby
+songs = SongList.new
+songFile.each do |line|
+  file, length, name, title = line.chomp.split(/\s*\|\s*/)
+  name.squeeze!(" ")
+  mins, secs = length.scan(/\d+/)
+  songs.append Song.new(title, name, mins.to_i*60+secs.to_i)
+end
+puts songs[1]
+```
+
+结果是
+
+```ruby
+Song: Wonderful World--Louis Armstrong (178)
+```
+
+点唱机还有一个关键的功能——搜索。通过歌曲标题或者作者名称中的一个单词，可以搜索到相关的歌曲列表。比如，通过
+「fats」可以搜索到 Fats Domino，Fats Navarro 和 Fats Waller
+相关歌曲。我们打算创建索引类为完成这个功能。通过存储一些字符串和对象，我们就可以索引到包含搜索单词的相关对象中。下面的例子我们会使用到许多
+`String` 方法进行说明。
+
+```ruby
+class WordIndex
+  def initialize
+    @index = Hash.new(nil)
+  end
+  def index(anObject, *phrases)
+    phrases.each do |aPhrase|
+      aPhrase.scan /\w[-\w']+/ do |aWord|   # extract each word
+        aWord.downcase!
+        @index[aWord] = [] if @index[aWord].nil?
+        @index[aWord].push(anObject)
+      end
+    end
+  end
+  def lookup(aWord)
+    @index[aWord.downcase]
+  end
+end
+```
+
+`String#scan`
+方法可以从字符串中提取与表达式匹配的元素。这个案例中 `\w[-\w']+`
+可以匹配任意单词，这个单词后面可以跟连字符，其他的单词或者一个单引号。我们会在
+56
+页了解更多正则表达式的知识。为了让搜索功能大小写不敏感，我们查找单词和存储单词为键时都转换为小写。需要注意第一个 `downcase!` 是以感叹号结尾的。如同我们前面用过的 `squeeze!` 方法一样，这表示些方法会直接将调用者进行替换，也就是直接将字符串转换为小写。这个例子中有个小 bug，歌曲「Gone, Gone, Gone」会获取三次索引。可以修复这个问题吗？
+
+我们要扩展 `SongList`
+类，帮它对歌曲添加索引，并且增加一个方法可以通过单词搜索歌曲。
+
+```ruby
+class SongList
+  def initialize
+    @songs = Array.new
+    @index = WordIndex.new
+  end
+  def append(aSong)
+    @songs.push(aSong)
+    @index.index(aSong, aSong.name, aSong.artist)
+    self
+  end
+  def lookup(aWord)
+    @index.lookup(aWord)
+  end
+end
+```
+
+接下来让我们测试一下。
+
+```ruby
+songs = SongList.new
+songFile.each do |line|
+  file, length, name, title = line.chomp.split(/\s*\|\s*/)
+  name.squeeze!(" ")
+  mins, secs = length.scan(/\d+/)
+  songs.append Song.new(title, name, mins.to_i*60+secs.to_i)
+end
+puts songs.lookup("Fats")
+puts songs.lookup("ain't")
+puts songs.lookup("RED")
+puts songs.lookup("WoRlD")
+```
+
+结果是：
+
+```ruby
+Song: Ain't Misbehavin'--Fats Waller (225)
+Song: Ain't Misbehavin'--Fats Waller (225)
+Song: Texas Red--Strength in Numbers (249)
+Song: Wonderful World--Louis Armstrong (178)
+```
+
+我们会在后面的 50 页中见识所有关于 `String`
+的方法。不过我们还需要了解另一个基本类型「ranges（范围）」。
+
+## 范围
+
+范围在许多地方都会用到，1 月到 12 月，0 到
+9，未完成到完工，50 行到 67 行等等。如果 Ruby
+是为了帮助我们建造现实世界的模型的话，它就会自然而然地支持这此范围的使用方式。实际上，Ruby
+在这个方面做得更好，它使用范围实现了三种特性，分别是序列，条件和间隔。
+
+### 范围作为序列使用
+
+使用范围表达一个序列应该是最先想到且自然而然的范围使用方式。序列都会有一个起点和一个终点，并且以指定的方式在序列中产生连续的值。在
+Ruby
+中序列通过「..」和「...」操作符创建。两个点创建的序列包含整个序列，而三个点不会包含最后的值。
+
+```ruby
+1..10
+'a'..'z'
+0...anArray.length
+```
+
+和简易版的 Perl 语言不一样，Ruby
+中的范围不会以列表的方式表现，例如序列 `1..100000`
+会创建一个包含两个 `Fixnum` 对象的 `Range`
+对象。如果你需要，也可以通过 `to_a` 方法将范围转换为列表。
+
+```ruby
+(1..10).to_a           »[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+('bar'..'10bat').to_a  »["bar", "bas", "bat"]
+```
+
+Range
+中实现了很多方法以方便对其进行遍历，同时也方便有各种方式检测其中的数据。
+
+```ruby
+digits = 0..9
+digits.include?(5)          »true
+digits.min                  »0
+digits.max                  »9
+digits.reject {|i| i < 5 }  »[5, 6, 7, 8, 9]
+digits.each do |digit|
+  dial(digit)
+end
+```
+
+我们已经了解过数字和字符串的范围了。但是作为一门你期待的面向对象语言，Ruby
+可以通过自定义对象的方式创建
+range。不过自定义对象有个约束，自定义对象必须实现 `succ`
+方法并返回序列中的下一个对象，而且也必须可以通过 `<=>`
+完成对象间的比较操作。有时候 `<=>`
+比较操作也叫宇宙飞船操作，它会返回 -1，0 或者
++1，分别对应第一个对象小于第二个对象，两个对象相等，第一个对象大于第二个对象。
+
+我们定义一个类并用「#」号显示。我们可以用它来作为点唱机音量控制的基本显示符号。
+
+```ruby
+class VU
+
+  include Comparable
+
+  attr :volume
+
+  def initialize(volume)  # 0..9
+    @volume = volume
+  end
+
+  def inspect
+    '#' * @volume
+  end
+
+  # Support for ranges
+
+  def <=>(other)
+    self.volume <=> other.volume
+  end
+
+  def succ
+    raise(IndexError, "Volume too big") if @volume >= 9
+    VU.new(@volume.succ)
+  end
+end
+```
+
+我们可以对创建 vu 对象序列进行测试。
+
+```ruby
+medium = VU.new(4)..VU.new(7)
+medium.to_a                 »[####, #####, ######, #######]
+medium.include?(VU.new(3))  »false
+```
+
+### 范围作为条件使用
+
+范围不仅可以作为序列表现，也可以用作条件表达式。例如，下面的代码块就会从输入中打印每一行，打印的内容需要以「start」为第一行，「end」为最后一行。
+
+```ruby
+while gets
+  print if /start/../end/
+end
+```
+
+在屏幕后面，range 保持对每个测试状态的记录。我们还会在 82
+页在循环中使用的例子。
+
+### 范围作为间隔使用
+
+range
+的最后一种使用方式是作为间隔测试以确定某些值是否出现在范围的间隔。需要使用
+`===` 符号进行操作。
+
+```ruby
+(1..10)    === 5        »true
+(1..10)    === 15       »false
+(1..10)    === 3.14159  »true
+('a'..'j') === 'c'      »true
+('a'..'j') === 'z'      »false
+```
+
+在 81
+页的例子中也展示了这种使用，那个例子是通过年份确定相应的 jazz 风格。
+
 > 本文翻译自《Programming Ruby》，主要目的是自己学习使用，文中翻译不到位之处烦请指正，如需转载请注明出处
 >
 > 本章原文为
