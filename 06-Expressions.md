@@ -303,6 +303,369 @@ a += "shame"                 »d*mn sh*m*
 
 ## 执行条件
 
+Ruby
+有几种不同的机制实现条件表达式，多数是常见的，但有一些使用方式会比较不一样。在我们深入了解之前，我们需要先学习布尔表达式。
+
+### 布尔表达式
+
+Ruby 对「真」有一个简单的定义。只要不是 `nil` 或者 `false`
+值就是真。你会发现 Ruby 的库将个观念贯彻始终。比如， `IO#gets`
+会将文件内容的下一行返回，并且如果是文件的结尾会返回
+`nil`，因此你便可以循环执行它如下：
+
+```ruby
+while line = gets
+  # process line
+end
+```
+
+然而，如果是 C，C++，Perl 程序员在此处会遇到一个陷阱。数字
+0 并不会如同 `false`
+值一样将循环打断。所以长度为零的字符串也不会作为 `false`
+值使用。这个特点需要大家努力去适应。
+
+### 定义？与，或，非
+
+Ruby 也支持标准布尔值运算符，并且还有个新运算符 `defined?` 需要介绍。
+
+如果运算值都是 true，那 `and` 和 `&&` 运算结果都会是
+true。只有在第一个值是 true
+时才会运算第二个值（这种情况被称为「短路计算」）。两个操作符的不同之处在于优先级（`and` 比 `&&` 级别要低）。
+
+类似地，`or` 和 `||` 只要任意运算符为 true 时计算结果就为
+ture。只有第一个值为 false
+它们才会运算第二个值。在两个运算符间的区别也只是优先级，就如同 `and` 和
+`&&` 一样。
+
+生活问题充满惊喜，`and` 和 `or` 的优先级是一致的，但 `&&`
+的优先级高于 `||`。
+
+`not` 和 `!` 返回与计算值相反的结果（如果计算值是 true，就返回
+false；如果计算值是 flase，就返回 true）。并且 `not` 和 `!`
+也只是优先级不同而已。
+
+所有的优先级规则都在 219 页的表 18.4 做了总结。
+
+如果参数（可以是任意表达式）没有定义，`defined?` 会返回
+`nil`，否则它会返回参数的描述。如果参数是
+`yield`，`defined?` 会返回字符串
+「yield」及当前上下文关联的代码块。
+
+```ruby
+defined? 1                »"expression"
+defined? dummy            »nil
+defined? printf           »"method"
+defined? String           »"constant"
+defined? $&               »nil
+defined? $_               »"global-variable"
+defined? Math::PI         »"constant"
+defined? ( c,d = 1,2 )    »"assignment"
+defined? 42.abs           »"method"
+```
+
+关于布尔操作符另说一句，Ruby 对象也支持比较方法，比如
+`==`，`===`，`<=>`，`=~`，`eql?` 和 `equal?`（可以参见 79 页的表
+7.1）。除了 `<=>` 之外，其它的比较方法都在 `Object`
+对象中有过定义，但通常都被继承类按照自己合适的操作重新定义了。例如，类
+`Array`
+为了比较两个数组，当它们的元素数量和相应元素都相等时就为相等，重写了
+`==` 方法。
+
+**Common comparison operators**
+
+| Operator     | Meaning|
+|--------------|---------------------------------------------------------------------------------------------------------------------------------------------|
+| ==           | Test for equal value.|
+| ===          | Used to test equality within a when clause of a case statement.|
+| <=>          | General comparison operator. Returns -1, 0, or +1, depending on whether its receiver is less than,  equal to, or greater than its argument. |
+| <, <=, >=, > | Comparison operators for less than, less than or equal, greater than or equal, and greater than.|
+| =~           | Regular expression pattern match.|
+| eql?         | True if the receiver and argument have both the same type and equal values. 1 == 1.0 returns true,  but 1.eql?(1.0) is false.|
+| equal?       | True if the receiver and argument have the same object id.|
+
+`==` 和 `=~` 都有相反的运算 `!=` 和
+`!~`。但是当程序被读取的时候 Ruby 将对它们进行转换。`a!=b` 等于
+`!(a==b)`，`a!~b` 和 `!(a=~b)`
+一致。这意味着如果你编写的类重写了 `==` 或 `=~`
+你就会自然影响到 `!=` 和
+`!~`。另一方面来说，你就不能分别将 `!=` 和 `!~` 与 `==` 和 `=~`
+独立定义。
+
+你也可以使用 Ruby 范围作为布尔表达式使用。比如 `exp1..exp2`
+这样的表达式如果 `exp1` 不为 true，那结果就为 false。直到
+`exp2` 也为 true 时范围才为
+true。一旦如此，范围将会被重置，直到下次触发。我们还在 82
+页准备了一些例子。
+
+最后，你还可以使用纯粹的正则表达式作为布尔表达式。Ruby 会将其展开为
+`$_=~/re/`。
+
+### If 和 Unless 表达式
+
+Ruby 中的 `if` 表达式和其他语言中的 `if` 声明是相似的。
+
+```ruby
+if aSong.artist == "Gillespie" then
+  handle = "Dizzy"
+elsif aSong.artist == "Parker" then
+  handle = "Bird"
+else
+  handle = "unknown"
+end
+```
+
+如果是使用多行 `if` 声明可以不使用 `then` 关键词。
+
+```ruby
+if aSong.artist == "Gillespie"
+  handle = "Dizzy"
+elsif aSong.artist == "Parker"
+  handle = "Bird"
+else
+  handle = "unknown"
+end
+```
+
+不过如果你希望你的代码更加紧凑，你可以使用 `then`
+关键词将布尔表达式与后面的声明分离。
+
+```ruby
+if aSong.artist == "Gillespie" then  handle = "Dizzy"
+elsif aSong.artist == "Parker" then  handle = "Bird"
+else  handle = "unknown"
+end
+```
+
+你可以使用零个或更多 `elsif` 和 `else` 子句。
+
+正如我们所说，`if`
+是表达式不是声明，所以它会返回值。虽然没有强制要求使用 `if`
+的返回值，但它迟早有用。
+
+```ruby
+
+handle = if aSong.artist == "Gillespie" then
+           "Dizzy"
+         elsif aSong.artist == "Parker" then
+           "Bird"
+         else
+           "unknown"
+         end
+```
+
+Ruby 也有 `if` 声明的反向类型。
+
+```ruby
+unless aSong.duration > 180 then
+  cost = .25
+else
+  cost = .35
+end
+```
+
+最后对于 C 语言粉丝而言，Ruby 也支持 C
+语言风格的条件表达式：
+
+```ruby
+cost = aSong.duration > 180 ? .35 : .25
+```
+
+这个条件表达式会将冒号前或后的值返回，返回哪个值取决于问号前的表达式是
+true 还是 false。这个例子中，如果歌曲长度大于 3 分钟表达式返回
+.35，如果是小于或等于 3 分钟的歌曲返回
+.25。无论返回结果是什么都将赋值给 `cost`。
+
+### If 和 Unless 修改器
+
+Ruby 吸取了 Perl
+语言中一个优雅的特性。声明修改器允许你在一般声明之后使用条件表达式。
+
+```ruby
+mon, day, year = $1, $2, $3 if /(\d\d)-(\d\d)-(\d\d)/
+puts "a = #{a}" if fDebug
+print total unless total == 0
+```
+
+对于 `if` 修改器，只有条件是 true
+时才会执行之前的表达式。而 `unless` 是相反的。
+
+```ruby
+while gets
+  next if /^#/            # Skip comments
+  parseLine unless /^$/   # Don't parse empty lines
+end'
+```
+
+因为 `if` 本身是个表达式，你会觉得声明变得不清晰，例如：
+
+```ruby
+if artist == "John Coltrane"
+  artist = "'Trane"
+end unless nicknames == "no""'"
+```
+
+这会将你导向疯狂。
+
+## Case 表达式
+
+Ruby 的 `case` 表达式是种有用的方法，如同多个 `if`。
+
+```ruby
+case inputLine
+
+  when "debug"
+    dumpDebugInfo
+    dumpSymbols
+
+  when /p\s+(\w+)/
+    dumpVariable($1)
+
+  when "quit", "exit"
+    exit
+
+  else
+    print "Illegal command: #{inputLine}"
+end
+```
+
+就像 `if` 一样，`case`
+表达式返回最后一个表达式的执行结果，如果表达式和条件需要编写为一行的话需要使用
+`then` 关键词。
+
+```ruby
+
+kind = case year
+         when 1850..1889 then "Blues"
+         when 1890..1909 then "Ragtime"
+         when 1910..1929 then "New Orleans Jazz"
+         when 1930..1939 then "Swing"
+         when 1940..1950 then "Bebop"
+         else                 "Jazz"
+       end
+```
+
+`case` 是通过将目标（在 `case` 后的表达式）与每个 `when` 后的表达式进行比较的运算。比较是通过 `===` 进行。只要类对 `===` 进行定义，在 case 表达式中类的对象就会使用自定义的 `===`。
+
+例如，正则表达式将 `===` 定义为模式匹配。
+
+```ruby
+case line
+  when /title=(.*)/
+    puts "Title is #$1"
+  when /track=(.*)/
+    puts "Track is #$1"
+  when /artist=(.*)/
+    puts "Artist is #$1"
+end
+```
+
+Ruby 类是 `Class`
+的实例，如果匹配参数是类的实例或其中一个超类就将使用 `Class`
+自定义的
+`===`。因此你可以比较对象的类（这其实放弃了多态的特性，也是在不断提醒你进行重构）。
+
+```ruby
+case shape
+  when Square, Rectangle
+    # ...
+  when Circle
+    # ...
+  when Triangle
+    # ...
+  else
+    # ...
+end
+```
+
+## 循环
+
+不要告诉任何人，尽管 Ruby 有很基础的循环构造。
+
+只要条件表达式是 true，`while`
+就会执行循环体零次或多次。例如下面读取输入，直到输入停止。
+
+```ruby
+while gets
+  # ...
+end
+```
+
+不过循环也有反向形式，除非条件表达式为 true，否则不会停止。
+
+```ruby
+until playList.duration > 60
+  playList.add(songList.pop)
+end
+```
+
+就像 `if` 和 `unless` 一样，循环也可以用作声明修改器。
+
+```ruby
+a *= 2 while a < 100
+a -= 10 until a < 100
+```
+
+在第 78 页的布尔表达式小节中，我们有谈及 range
+可以作为一种触发器，当第一件事情发生并且为 true
+而第二件事情暂未发生时返回
+true。这个功能一般在循环中使用。下面的例子中，我们会读取一个包含序数（first，second 等等）的文件，但只打印在 「third」到「fifth」间的内容。
+
+```ruby
+file = File.open("ordinal")
+while file.gets
+  print  if /third/ .. /fifth/
+end
+```
+
+结果是：
+
+```ruby
+third
+fourth
+fifth
+```
+
+range
+中的元素被使用在布尔表达式中时本身也可以作为表达式。这些值在每次布尔表达式计算后进行求值。例如，下面的代码实际上使用了
+`$.`
+变量，它包含了输入的行号，并且可以将行号与这些匹配条件匹配成功的输出。
+
+```ruby
+file = File.open("ordinal")
+while file.gets
+  print if ($. == 1) || /eig/ .. ($. == 3) || /nin/
+end
+```
+
+结果是：
+
+```ruby
+first
+second
+third
+eighth
+ninth
+```
+
+当把 `while` 和 `until`
+用作声明修改符时有个问题。如果被修改的声明是 `begin/end`
+代码块，块中的代码会至少执行一次，与布尔表达式的值无关。
+
+```ruby
+print "Hello\n" while false
+begin
+  print "Goodbye\n"
+end while false
+```
+
+结果是：
+
+```ruby
+Goodbye
+```
+
+### 迭代器
+
 ****
 
 > 本文翻译自《Programming Ruby》，主要目的是自己学习使用，文中翻译不到位之处烦请指正，如需转载请注明出处
