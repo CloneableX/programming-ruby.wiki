@@ -666,6 +666,282 @@ Goodbye
 
 ### 迭代器
 
+如果你阅读了前一部分的开头，你可能会感到灰心。那里说「Ruby
+有很简单的循环构造方法」。不要灰心，绅士的阅读者，这有一些好消息。Ruby
+不需要复杂的循环构造，因为我们还可以使用 Ruby 迭代器。
+
+例如，Ruby 没有如同 C，C++ 和 Java 的 for
+循环。不同的是，Ruby
+使用基于不同类的方法定义完成类似的功能，不过这样更不容易出错，也更加函数化。
+
+让我们看一些例子。
+
+```ruby
+3.times do
+  print "Ho! "
+end
+```
+
+结果是：
+
+```ruby
+Ho! Ho! Ho!
+```
+
+它可以避免越界和下标偏离 1 的问题，上面的循环将被执行 3 次。除了
+`times`，整型数可以在指定范围内进行循环，比如
+`downto`，`upto` 和 `step`。例如，传统的 for
+循环可以像接下来这样写。
+
+```ruby
+0.upto(9) do |x|
+  print x, " "
+end
+```
+
+结果是：
+
+```ruby
+0 1 2 3 4 5 6 7 8 9
+```
+
+0 到 12 每次间隔 3 的循环可以像下面这样写
+
+```ruby
+0.step(12, 3) {|x| print x, " " }
+```
+
+结果是：
+
+```ruby
+0 3 6 9 12
+```
+
+与之相似的是，通过数组和容器的 `each`
+方法可以使它们的遍历很简单。
+
+```ruby
+[ 1, 1, 2, 3, 5 ].each {|val| print val, " " }
+```
+
+结果是
+
+```ruby
+1 1 2 3 5
+```
+
+而且一旦一个类支持 `each` 方法时，`Enumerable`
+模块中的方法对其也是可用的。例如，`File` 类提供了 `each`
+方法用于遍历文件返回的每行文字。同时我们也可以对每行文字使用带指定每件的
+`grep` 方法。
+
+```ruby
+File.open("ordinal").grep /d$/ do |line|
+  print line
+end
+```
+
+结果是：
+
+```ruby
+second
+third
+```
+
+最后还有一种比较活用的基础循环写法。Ruby 提供了 `loop` 迭代器。
+
+```ruby
+loop {
+  # block ...
+}
+```
+
+`loop`
+迭代器永远调用关联的代码块（至少在你未跳出循环前是如此，不过你必须预读一下，以找到如何做到这点）。
+
+### For...In
+
+更早之前我们只提到了 Ruby 中的基本循环是 `while` 和 `until`。那么
+`for` 呢？ `for` 只是一种语法糖。当你这样写时
+
+```ruby
+for aSong in songList
+  aSong.play
+end
+```
+
+Ruby 会将它作如下翻译：
+
+```ruby
+songList.each do |aSong|
+  aSong.play
+end
+```
+
+在 `for` 循环和 `each`
+之间唯一的不同之处是循环体中定义的局部变量。我们要在 87 页再进行讨论。
+
+你可以用 `for` 迭代对 `each` 方法有响应的对象，比如 `Array` 或
+`Range`。
+
+```ruby
+for i in ['fee', 'fi', 'fo', 'fum']
+  print i, " "
+end
+for i in 1..3
+  print i, " "
+end
+for i in File.open("ordinal").find_all { |l| l =~ /d$/}
+  print i.chomp, " "
+end
+```
+
+结果是：
+
+```ruby
+fee fi fo fum 1 2 3 second third
+```
+
+只要是定义了 `each` 方法的类，你就可以用 `for` 循环遍历。
+
+```ruby
+
+class Periods
+  def each
+    yield "Classical"
+    yield "Jazz"
+    yield "Rock"
+  end
+end
+
+periods = Periods.new
+for genre in periods
+  print genre, " "
+end
+```
+
+结果是：
+
+```ruby
+Classical Jazz Rock
+```
+
+### Break, Redo 及 Next
+
+循环控制构造 `break`，`redo` 和 `next`
+可以让你改变循环和迭代的正常流向。
+
+`break` 会立即打断循环，控制在下一次代码块中恢复。`redo`
+会从开始重复整个循环，但不会再评估条件或者获取下一元素。`next`
+会跳过循环的结尾，然后再开始下一迭代。
+
+```ruby
+
+le gets
+  next if /^\s*#/   # skip comments
+  break if /^END/   # stop at end
+                    # substitute stuff in backticks and try again
+  redo if gsub!(/`(.*?)`/) { eval($1) }
+  # process line ...
+end
+```
+
+这几个关键词也可以在以迭代为基础的循环体系中
+
+```ruby
+i=0
+loop do
+  i += 1
+  next if i < 3
+  print i
+  break if i > 4
+end
+```
+
+结果是：
+
+```ruby
+345
+```
+
+### Retry
+
+`redo`
+声明会引起一个循环重复当前的迭代。尽管有时你需要使循环从回到开始的地方。`retry`
+也可以实现类似功能。`retry`
+可以使任何类型的迭代循环重新开始。
+
+```ruby
+for i in 1..100
+  print "Now at #{i}. Restart? "
+  retry if gets =~ /^y/i
+end
+```
+
+当你运行程序并进行交互时你应该会看到
+
+```ruby
+
+Now at 1. Restart? n
+Now at 2. Restart? y
+Now at 1. Restart? n
+ . . .
+```
+
+`retry` 会再次评估重启的参数。线上的 Ruby
+文档使用下面的样例，你可以使用 `until` 改造它。
+
+```ruby
+def doUntil(cond)
+  yield
+  retry unless cond
+end
+
+i = 0
+doUntil(i > 3) {
+  print i, " "
+  i += 1
+}
+```
+
+结果是:
+
+```ruby
+0 1 2 3 4
+```
+
+## 变量域和循环
+
+`while`，`until` 和 `for`
+循环都是基于语言构建的，并且也没有介绍新的领域。之前已经存在的局部变量可以在循环中使用，任何新的局部变量也可以在循环后面创建。
+
+被迭代使用的代码块有一些不同。一般情况下，在代码块中创建的变量在代码块外面并不能访问。
+
+```ruby
+[ 1, 2, 3 ].each do |x|
+  y = x + 1
+end
+[ x, y ]
+```
+
+结果是：
+
+```ruby
+prog.rb:4: undefined local variable or method `x'
+for #<Object:0x401c2ce0> (NameError)'
+```
+
+不过，如果代码块执行的局部变量已经有同名的变量存在，已经存在的局部变量将会被代码块使用。变量的值会因此在代码块结束后依然可用。下面的例子显示，这同时适用于代码块中的一般变量，也适用于代码块参数。
+
+```ruby
+x = nil
+y = nil
+[ 1, 2, 3 ].each do |x|
+  y = x + 1
+end
+[ x, y ]                 »[3, 4]
+```
+
 ****
 
 > 本文翻译自《Programming Ruby》，主要目的是自己学习使用，文中翻译不到位之处烦请指正，如需转载请注明出处
