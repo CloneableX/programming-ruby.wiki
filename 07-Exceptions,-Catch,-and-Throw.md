@@ -23,6 +23,80 @@
 
 ## 处理异常
 
+我们的点唱机通过 TCP
+接口从网络下载歌曲。最简单的代码可以这个写：
+
+```ruby
+opFile = File.open(opName, "w")
+while data = socket.read(512)
+  opFile.write(data)
+end
+```
+
+如果在下载中途遇到重大的报错应该怎么办？可以确认的是，我们不希望在歌单中存储未传输完成的歌曲。
+
+让我们添加一些异常处理的代码并看看对我们是否有帮助。我们用 `begin/end`
+将可能会抛出异常的代码包围起来，并用 `rescue` 语法告诉 Ruby
+我们需要处理的异常类型。在这个例子中，我们主要关注
+`SystemCallError` 异常（当然，这也暗含了 `SystemCallError`
+的异常子类），这就是需要通过 `rescue`
+处理的事情。在错误处理块的代码块中，我们不仅要报告错误，关闭和删除输出文件，还需要将异常抛出。
+
+```ruby
+opFile = File.open(opName, "w")
+begin
+  # Exceptions raised by this code will
+  # be caught by the following rescue clause
+  while data = socket.read(512)
+    opFile.write(data)
+  end
+
+rescue SystemCallError
+  $stderr.print "IO failed: " + $!
+  opFile.close
+  File.delete(opName)
+  raise
+end
+```
+
+当异常被抛出时，包括随后处理的异常，Ruby 都会将它们的 `Exception`
+对象引用关联至全局变量 `$!`
+（这个感叹号反应出我们面对代码出现的错误时表示的惊讶）。在之前的例子中，我们通过变量对错误信息进行格式化。
+
+在关闭及删除文件之后，我们直接调用 `raise`
+并且没有传递参数，它会通过 `$!`
+抛出异常。这是一个有用的技巧，它允许你写的代码对异常进行过滤，将当前无法处理的异常抛出至更高层级。不过对于错误流程它也喜欢实现一个继承体系。
+
+在 `begin` 代码块中你也会有多个 `rescue` 句式，每个 `rescue`
+都可以指定多个异常抛出。在每个 `rescue` 语句的结尾你都会给
+Ruby 一个局部变量名以接收匹配的异常。许多人发现这样比 `$!`
+全局替换的方式可读性更高。
+
+```ruby
+begin
+  eval string
+rescue SyntaxError, NameError => boom
+  print "String doesn't compile: " + boom
+rescue StandardError => bang
+  print "Error running script: " + bang
+end"'"
+```
+
+Ruby 是如何决定哪个 `rescue` 语句应该执行的？它的执行方式和
+`case` 声明十分相似。对 `begin` 代码块中的每个 `rescue` 语句而言，Ruby
+依次将引发的异常与每个参数进行比较。如果引发的异常与参数匹配，Ruby
+将执行 `rescue` 体的代码并停止查找。匹配操作是通过
+`$!.kind_of?(parameter)`
+方法实现，因此无论异常与参数是相同的类还是参数是异常的祖先类都将匹配成功。如果 `rescue` 是无参语句，会默认参数是 `StandardError`。
+
+如果没有任何 `rescue` 语句可以匹配，或异常是在 `begin/end`
+代码块外被引发，Ruby
+将移动堆栈并在调用者中寻找异常处理器，如果没有找到将延着调用链一直查找。
+
+尽管 `rescue` 语句的参数代表 `Exception`
+类的名字，但实际上这些参数可以是任意返回 `Exception`
+类的表达式（也包括方法调用）。
+
 ### 打扫房间
 
 ### 再做一次
