@@ -99,9 +99,158 @@ Ruby 是如何决定哪个 `rescue` 语句应该执行的？它的执行方式�
 
 ### 打扫房间
 
+有时你需要保证无论是否有异常被引起，某些流程都在代码块结束后再运行。比如，你可能需要在进入代码时开启文件，并且退出代码块时它会被关闭。
+
+`ensure` 就可以实现这个功能。`ensure` 在最后一个 `rescue`
+和代码块调用暂停当前代码块之后调用。是否正常退出代码块并不影响它，无论是引发异常并被捕捉，还是被未捕捉的异常停掉，`ensure`
+代码块都将继续运行。
+
+```ruby
+f = File.open("testfile")
+begin
+  # .. process
+rescue
+  # .. handle error
+ensure
+  f.close unless f.nil?
+end
+```
+
+`else` 语句也是类似地使用，尽管很少用到。如果使用了
+`else`，它将会在 `rescue` 之后，在 `ensure`
+之前运行。`else`
+体中的代码只会在主体代码没有引起异常的情况下执行。
+
+```ruby
+f = File.open("testfile")
+begin
+  # .. process
+rescue
+  # .. handle error
+else
+  puts "Congratulations-- no errors!"
+ensure
+  f.close unless f.nil?
+end
+```
+
 ### 再做一次
 
+有时你也许需要确认异常的原因。在这些例子中，你能够在 `rescue` 中使用
+`retry` 声明重复整个 `begin/end`
+代码块。我们清楚的是，当前这是一块巨大区域的无限循环，所以使用这个功能时需要当心（要将手指轻置于停止键）。
+
+作为重试异常的样例，可以看看接下来这段改编至 Minero Aoki `net/smtp.rb`
+库的代码。
+
+```ruby
+@esmtp = true
+
+begin
+  # First try an extended login. If it fails because the
+  # server doesn't support it, fall back to a normal login
+
+  if @esmtp then
+    @command.ehlo(helodom)
+  else
+    @command.helo(helodom)
+  end
+
+rescue ProtocolError
+  if @esmtp then
+    @esmtp = false
+    retry
+  else
+    raise
+  end
+end'
+```
+
+例子中的代码首先尝试使用 `HELO` 命令连接 SMTP
+服务器，`HELO`
+命令一般情况是机器都是支持的。如果连接失败，代码将把 `@estmp`
+变量设置为 `false`
+并且再次尝试连接服务器。如果再次失将会向调用者抛出异常。
+
 ## 抛出异常
+
+我们已经在处理其他地方抛出的异常处理上了解了许多。也是时候扭转局势主动进攻了。
+
+你可以使用 `Kernel::raise` 方法抛出异常。
+
+```ruby
+raise
+raise "bad mp3 encoding"
+raise InterfaceException, "Keyboard failure", caller
+```
+
+例子中的第一种形式是简单地将异常抛出（如果抛出时没有将异常作为参数默认是
+`RuntimeError`）。这种方式通常在传递异常前拦截异常的处理器中使用。
+
+第二种形式会创建新 `RuntimeError`
+异常，通过传递的字符串设置它的信息。并且异常会被抛出到调用栈。
+
+第三种形式会使用第一个参数创建异常，将第二个参数设置为异常信息，并根据堆栈追踪返抛出给第三个参数。一般情况下第一个参数都是
+`Exception`
+体系中一个类的名字，也可以是这些类对象的引用。堆栈追踪一般通过
+`Kernel::caller` 方法产生。
+
+这有一些 `raise` 实际的例子。
+
+```ruby
+raise
+
+raise "Missing name" if name.nil?
+
+if i >= myNames.size
+  raise IndexError, "#{i} >= size (#{myNames.size})"
+end
+
+raise ArgumentError, "Name too big", caller
+```
+
+在最后的例子中，我们将当前例程从栈回溯中移除了，栈回溯通常在库模块中有用。我们可以更进一步，下面的代码会两个例程从回溯中移除。
+
+```ruby
+raise ArgumentError, "Name too big", caller[1..-1]
+```
+
+### 向异常中添加信息
+
+你也可以定义自己的异常，它可以存储你需要从错误端暴露的信息。例如，确切的网络错误类型在环境中转瞬即逝。如果类似错误出现时环境没有问题，你便可以通过异常中的标识告知处理器，它应该再次尝试相同的操作。
+
+```ruby
+class RetryException < RuntimeError
+  attr :okToRetry
+  def initialize(okToRetry)
+    @okToRetry = okToRetry
+  end
+end
+```
+
+可能有某处代码如下一样，一个转瞬即逝的错误发生了。
+
+```ruby
+def readData(socket)
+  data = socket.read(512)
+  if data.nil?
+    raise RetryException.new(true), "transient read error"
+  end
+  # .. normal processing
+end
+```
+
+在调用栈的更高层级中我们将对异常进行处理。
+
+```ruby
+begin
+  stuff = readData(socket)
+  # .. process stuff
+rescue RetryException => detail
+  retry if detail.okToRetry
+  raise
+end
+```
 
 ## 捕捉和抛出
 
