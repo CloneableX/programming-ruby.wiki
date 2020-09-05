@@ -254,6 +254,55 @@ end
 
 ## 捕捉和抛出
 
+当程序运行出错时通过 `raise` 和 `rescue`
+机制放弃执行是种良好的方式，它可以很好地从深层次嵌套结构从跳出。这也是
+`catch` 和 `throw` 迟早用到的地方。
+
+```ruby
+catch (:done)  do
+  while gets
+    throw :done unless fields = split(/\t/)
+    songList.add(Song.new(*fields))
+  end
+  songList.play
+end
+```
+
+`catch` 通过预设的名字定义了一个代码块（也许是一个 `Symbol`
+也可以是一个字符串）。除非有 `throw`
+的发生，否则这个代码块将正常运行。
+
+当 Ruby 运行至 `throw`
+时，它将把调用栈压缩，以寻找有相同匹配符号的 `catch`
+代码块。当寻找到后，Ruby
+会将调用栈解压至目标点并暂停代码块。如果调用 `throw`
+时选填了第二个参数，此参数将作为 `catch`
+的值返回。因此，在之前的例子中如果输入不包含指定格式的内容，`throw`
+将跳转至相同的 `catch` 结尾，不止是结束掉 `while`
+循环同时也会跳过歌单的播放。
+
+接下来的例子中，如果用户输入「!」我们将通过 `throw`
+停止与用户的互动。
+
+```ruby
+def promptAndGet(prompt)
+  print prompt
+  res = readline.chomp
+  throw :quitRequested if res == "!"
+  return res
+end
+
+catch :quitRequested do
+  name = promptAndGet("Name: ")
+  age  = promptAndGet("Age:  ")
+  sex  = promptAndGet("Sex:  ")
+  # ..
+  # process information
+end
+```
+
+如同这个例子表明的一样，`throw` 不一定需要出现在 `catch` 的静态域中。
+
 ****
 
 > 本文翻译自《Programming Ruby》，主要目的是自己学习使用，文中翻译不到位之处烦请指正，如需转载请注明出处
