@@ -32,9 +32,135 @@ socket 类的细节可以看从 469 页开始的部分。
 
 ## 打开和关闭文件
 
+你也许希望可以用 `File.new` 创建新的文件对象。
+
+```ruby
+aFile = File.new("testfile", "r")
+
+# ... process the file
+
+aFile.close
+```
+
+你通过只读，只写或读写的方式创建 `File`
+对象，不同的创建文件模式根据模式字符串决定（例子中我们是通过 `r`
+确定以只读模式打开 `testfile` 文件的）。可使用的模式列表在
+326
+页。当创建文件时你也可以随意指定它的权限，关于这里的细节可以查阅 303
+页的内容。在打开文件后你便可以操作它，可以读或写自己需要的数据。最后，出于对软件的负责我们还应该关闭文件，以确认缓冲数据都已经完全写入文件并且相关资源都得到释放。
+
+不过 Ruby 也可以使你的生活更加简单。`File.open`
+也可以打开文件。在常规使用上它与 `File.new`
+的行为相似。但是，如果有关联代码块需要调用的话 `open`
+会有些区别。与返回新的 `File`
+对象不同，它将调用代码块并以刚打开的 `File`
+作为参数。当代码块退出时文件也将自动关闭。
+
+```ruby
+File.open("testfile", "r") do |aFile|
+
+# ... process the file
+
+end
+```
+
 ## 读写文件
 
+与基本的 I/O 类似的方法对文件对象也是有用的。所以，`gets`
+是从标准输入读取一行内容，`aFile.gets` 也是从文件对象 `aFile`
+中读取一行内容。
+
+不过 I/O
+对象喜欢一组额外的访问方法，这些方法的目的是使我们的工作更加轻松。
+
 ### 迭代器读取文件
+
+和用常规循环从 IO 流中读取数据一样，你也可以使用多种 Ruby
+的迭代器。`IO#each_byte` 会从 IO 对象中连续读取 8
+位字节并调用代码块。
+
+```ruby
+aFile = File.new("testfile")
+aFile.each_byte {|ch| putc ch; putc ?. }
+```
+
+结果是：
+
+```ruby
+T.h.i.s. .i.s. .l.i.n.e. .o.n.e.
+.T.h.i.s. .i.s. .l.i.n.e. .t.w.o.
+.T.h.i.s. .i.s. .l.i.n.e. .t.h.r.e.e.
+.A.n.d. .s.o. .o.n.......
+.
+```
+
+`IO#each_line`
+从文件中读取下一行内容并调用代码块。下面的例子中我们会用 `String#dump`
+让原始的换行符可见，所以你会知道我们并没有说谎。
+
+```ruby
+aFile.each_line {|line| puts "Got #{line.dump}" }
+```
+
+结果是：
+
+```ruby
+Got "This is line one\n"
+Got "This is line two\n"
+Got "This is line three\n"
+Got "And so on...\n"
+```
+
+你可以将任意字符串作为行分隔符向 `each_line`
+传参，转入内容也会按照相应的分隔符进行分隔，最后还会将每行数据至结束字符间的内容返回。这就是你可以在上个例子中看见
+「\n」输出的原因。下面的例子中，我们要用
+「e」作为行分隔符。
+
+```ruby
+aFile.each_line("e") do |line|
+  puts "Got #{ line.dump }"
+end
+```
+
+结果是：
+
+```ruby
+Got "This is line"
+Got " one"
+Got "\nThis is line"
+Got " two\nThis is line"
+Got " thre"
+Got "e"
+Got "\nAnd so on...\n"
+```
+
+如果你结合迭代器和使用代码块时文件会自动关闭的特点就会产生
+`IO.foreach`。这个方法需要将 I/O
+资源的名称作为入参，将其打开并调用迭代器对文件的每行内容读取，再自动关闭文件。
+
+```ruby
+IO.foreach("testfile") { |line| puts line }
+```
+
+结果是：
+
+```ruby
+This is line one
+This is line two
+This is line three
+And so on...
+```
+
+或者如果你喜欢，你也可以将文件内容收集为行的数组。
+
+```ruby
+arr = IO.readlines("testfile")
+arr.length             »4
+arr[0]                 »"This is line one\n"
+```
+
+还要忘记 I/O
+在非必然世界中不一定有必然的结果，有时许多错误情况都会导致异常，你应该为捕捉它们并做出合适的反应作好准备。
 
 ### 写入文件
 
