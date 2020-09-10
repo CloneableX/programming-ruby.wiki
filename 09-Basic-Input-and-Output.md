@@ -213,6 +213,62 @@ $stdout << 99 << " red balloons" << endl
 
 ## 与网络交流
 
+无论是低级别还是高级别的网络协议的使用上，Ruby
+都表现出了流畅性。
+
+对于喜欢在网络级别上钻研的人，Ruby 为他们在 socket
+库中准备了一系列相关的类。这些类可以帮助你访问 TCP，UDP，SOCKS
+及 Unix
+主要网络接口，以及架构上支持的任何网络接口类型。库中也提供了帮助类，可以使用帮助类很方便地编写服务器。下面是一个简单的例子，我们通过
+finger 协议从本地机器上获得关于「oracle」用户的相关信息。
+
+```ruby
+require 'socket'
+client = TCPSocket.open('localhost', 'finger')
+client.send("oracle\n", 0)    # 0 means standard packet
+puts client.readlines
+client.close
+```
+
+结果是：
+
+```ruby
+Login: oracle         Name: Oracle installation
+Directory: /home/oracle             Shell: /bin/bash
+Never logged in.in
+No Mail.
+No Plan.
+```
+
+在更高层中，net 库模块提供了相关的处理类对应用层协议（一般有 FTP, HTTP,
+POP, SMTP, 和网络）进行操作。相关文档可从 482
+页开始查阅。例如，下面的程序将列举 Pragmatic Programmer
+主页显示的图片。
+
+```ruby
+require 'net/http'
+
+h = Net::HTTP.new('www.pragmaticprogrammer.com', 80)
+resp, data = h.get('/index.html', nil)
+if resp.message == "OK"
+  data.scan(/<img src="(.*?)"/) { |x| puts x }
+end
+```
+
+结果是：
+
+```ruby
+images/title_main.gif
+images/dot.gif
+images/dot.gif
+images/dot.gif
+images/aafounders_70.jpg
+images/pp_cover_thumb.png
+images/ruby_cover_thumb.png
+images/dot.gif
+images/dot.gif
+```
+
 ****
 
 > 本文翻译自《Programming Ruby》，主要目的是自己学习使用，文中翻译不到位之处烦请指正，如需转载请注明出处
