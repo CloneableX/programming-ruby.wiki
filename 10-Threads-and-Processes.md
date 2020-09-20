@@ -289,11 +289,133 @@ A: I have critical section again! I rule!
 
 ## 运行多进程
 
+有时你想要将任务分解为进程级别的进行，或者需要分别运行不是通过 Ruby 编写的进程。这不是问题，Ruby 有一些方法可以创建和管理不再的进程。
+
 ### 生成新进程
+
+有几种方式都可以创建进程，最简单的就是运行命令并等待它运行结束。你可能会发现你能够通过这种方式运行独立的命令或者从主机系统获取数据。Ruby 可以通过 `system` 和反引号实现这个功能。
+
+```ruby
+system("tar xzf test.tgz")»tar: test.tgz: Cannot open: No such file or directory\ntar: Error is not recoverable: exiting now\ntar: Child returned status 2\ntar: Error exit delayed from previous errors\nfalse
+result = `date`
+result»"Sun Jun  9 00:08:50 CDT 2002\n"
+```
+
+`Kernel::system` 方法通过一个子进程执行提供的命令，如果命令被确认并能够正常执行将返回 `true`，否则就会返回 `false`。上面的失败例子中，你可以通过全局参数 `$?` 获取子进程的退出码。
+
+使用 `system` 的一个问题就是运行命令输出的结果会和程序的输出结果打印到同一控制台，并不会被处理成你希望看到的样子。如果想捕获子进程的输出内容，你可以使用反引号，就像上面例子中的 `date` 一样。需要提醒的是，你可能需要通过 `String#chomp` 将结果中的换行符移出。
+
+当然，对于简单例子也没有什么复杂之处，我们可以运行其他进程并获取返回的状态。不过很多时候我们就会需要更多的控制。我们想要担负起与子进程的交流，这时候我们可能需要传递数据并获取响应。`IO.popen` 方法就为此而生。`popen` 方法将命令作为子进程运行，并将子进程的输入输出联结至 Ruby 的 IO 对象。向 IO 对象写入内容，然后子进程就可以通过标准输入读取它。无论子进程输出什么，只要是 Ruby 规则允许的都可以通过 IO 对象读取。
+
+例如，在我们系统中有一个比较有用的工具就是 `pig`，这个程序可以从标准输入中读取文字并将它们用特殊方式打印出来。当我们的 Ruby 程序需要传递我们的输出内容时也可以通过这种方式，不过特殊打印的内容花很长的时间才可能读懂。
+
+```ruby
+pig = IO.popen("pig", "w+")
+pig.puts "ice cream after they go to bed"
+pig.close_write
+puts pig.gets
+```
+
+结果是：
+
+```ruby
+iceway eamcray afterway eythay ogay otay edbay
+```
+
+这个例子说明的情况比较简单，现实生活中使用子进程时的管道时会包含更加复杂的情况。例子中的代码看起来比较简单，过程就是开启管道，再写入短语，最后获取响应。但是 pig 程序并没有刷新它的所有输出。有关这个例子是起初我们的打算是在 `pig.gets` 之后还能运行 `pig.puts`，程序能一直运转下去。`pig` 程序获取了我们的输入，但是响应内容从没有写入管道中。我们必须插入 `pig.close_write` 行，相当于给 `pig` 的标准输入传递了文件结束标识，我们才可以获取作为 `pig` 结束时刷新的输出内容。
+
+关于 `popen` 还有一些转折。如果传递的命令是一个单独的减号的话，`popen` 会启用一个新的 Ruby 解释器。新的解释器和原有的解释器都会通过 `popen` 的返回结果继续运行。旧进程将获取一个 IO 对象，而子进程将获得 `nil`。
+
+```ruby
+pipe = IO.popen("-","w+")
+if pipe
+  pipe.puts "Get a job!"
+  $stderr.puts "Child says '#{pipe.gets.chomp}'"
+else
+  $stderr.puts "Dad says '#{gets.chomp}'"
+  puts "OK"
+end
+```
+
+结果是：
+
+```ruby
+Dad says 'Get a job!'
+Child says 'OK'
+```
+
+关于 `popen` 还有点需要说明，传统的 Unix 系统中调用 `Kernel::fork`，`Kernel::exec` 和 `IO.pipe` 都可以被平台支持。许多 IO 方法为了文件命名约定 `Kernel::open` 也可以创建子进程，不过你需要将「|」作为文件名的第一个字符（具体内容可以查看 325 页的 IO 类详细内容）。需要注意，你并不能通过 `File.new` 创建管道，它只能对文件使用。
 
 ### 独立的子进程
 
+有时我们并不需要亲自做这些，我们希望子进程可以自己管理，我们可以继续进行我们的业务流程。稍后，我们只要检查一下子进程是否结束就可以。关于这个实际问题，我们应该要开始了解一下长时间运行的外部排序。
+
+```ruby
+exec("sort testfile > output.txt") if fork == nil
+# The sort is now running in a child process
+# carry on processing in the main program
+
+# then wait for the sort to finish
+Process.wait
+```
+
+调用 `Kernel::fork` 将向父进程返回一下进程 id，并向子进程返回 `nil`，因此子进程会执行 `Kernel::exec` 并运行排序。接着，我们会调用 `Process::wait` 以防不测，它会等待整个排序完成（也会返回进程 id）。
+
+如果你更希望在子进程退出时被提醒（而不只是等待），你可以通过 `Kernel::trap` 设置信号处理器（在 427 页有详细讲述）。在 `SIGCLD` 上我们会设置一个警报器，它会发出「子进程已经死亡」的信号。
+
+```ruby
+trap("CLD") {
+  pid = Process.wait
+  puts "Child pid #{pid}: terminated"
+  exit
+}
+
+exec("sort testfile > output.txt") if fork == nil
+
+# do other stuff...
+```
+
+结果是：
+
+```ruby
+Child pid 31842: terminated
+```
+
 ### 代码块和子进程
+
+`IO.popen` 通过一种和 `File.open` 很相似的方式使用代码块。比如向 `popen` 传递一个 `date` 命令，相应代码块的参数将会是 IO 对象。
+
+```ruby
+IO.popen ("date") { |f| puts "Date is #{f.gets}" }
+```
+
+结果是：
+
+```ruby
+Date is Sun Jun  9 00:08:50 CDT 2002
+```
+
+当代码块退出时 IO 对象将自动关闭，就如同 `File.open` 一样。
+
+如果你通过 `Kernel::fork` 关联上代码块，代码块中的代码将在子进程中运行，父进程也会在代码块运行完成后继续运行。
+
+```ruby
+fork do
+  puts "In child, pid = #$$"
+  exit 99
+end
+pid = Process.wait
+puts "Child terminated, pid = #{pid}, exit code = #{$? >> 8}"
+```
+
+结果是：
+
+```ruby
+In child, pid = 31849
+Child terminated, pid = 31849, exit code = 99
+```
+
+最后要说的就是，为什么我们在展示退出码前要将 `$?` 右移 8 位呢？这是 Posix 系统的特性，退出码的后 8 位包含了程序退出原因，只有前 8 位才是真实的退出码。
 
 ****
 
