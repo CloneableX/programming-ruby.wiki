@@ -199,9 +199,132 @@ end
 
 ## 它太慢了！
 
+Ruby 是可被解释的，高级的语言，这也意味着它不可能像低级别语言比如 C 语言那样执行速度快。这部分我们会学习一些提升性能的基本知识，或者你也可以查看 Performance 索引下的其他知识点。
+
 ### 创建本地边界封锁
 
+在代码块执行前试图通过代码块定义变量。当遍历大量元素时你可以预声明迭代器变量提高执行速率。在下面的第一个例子中，Ruby 必须在每次迭代中创建新的 x 和 y 变量，但第二个版本中并不是这样做的。我们可以用 Ruby Application Archive 中的 `benchmark` 包比较循环：
+
+```ruby
+require "benchmark"
+include Benchmark
+n = 1000000
+bm(12) do |test|
+  test.report("normal:")    do
+    n.times do |x|
+      y = x + 1
+    end
+  end
+  test.report("predefine:") do
+    x = y = 0
+    n.times do |x|
+      y = x + 1
+    end
+  end
+end
+```
+
+结果是：
+
+```ruby
+                  user     system      total        real
+normal:       2.450000   0.020000   2.470000 (  2.468109)
+predefine:    2.140000   0.020000   2.160000 (  2.155307)
+```
+
 ### 使用分析器
+
+Ruby 也自带代码分析器（详情可从 454 页开始查看）。自带代码分析器本身并没有什么让人惊讶的，但如果你了解到它是由 50 行 Ruby 代码编写而成时，你会感叹这是多么让人惊叹的语言呀。
+
+你可以在通过命令行参数 `-r profile` 或在代码中加入 `require "profile"` 向代码添加分析器。例如：
+
+```ruby
+require "profile"
+class Peter
+  def initialize(amt)
+    @value = amt
+  end
+
+  def rob(amt)
+    @value -= amt
+    amt
+  end
+end
+
+class Paul
+  def initialize
+    @value = 0
+  end
+
+  def pay(amt)
+    @value += amt
+    amt
+  end
+end
+
+peter = Peter.new(1000)
+paul = Paul.new
+1000.times do
+  paul.pay(peter.rob(10))
+end
+```
+
+运行这段代码你将获得如下的结果：
+
+```ruby
+time   seconds   seconds    calls  ms/call  ms/call  name
+ 32.14     0.27      0.27        1   270.00   840.00  Fixnum#times
+ 30.95     0.53      0.26     1000     0.26     0.27  Paul#pay
+ 29.76     0.78      0.25     1000     0.25     0.30  Peter#rob
+  5.95     0.83      0.05     1000     0.05     0.05  Fixnum#-
+  1.19     0.84      0.01     1000     0.01     0.01  Fixnum#+
+  0.00     0.84      0.00        1     0.00     0.00  Paul#initialize
+  0.00     0.84      0.00        2     0.00     0.00  Class#inherited
+  0.00     0.84      0.00        4     0.00     0.00  Module#method_added
+  0.00     0.84      0.00        1     0.00     0.00  Peter#initialize
+  0.00     0.84      0.00        1     0.00   840.00  #toplevel
+  0.00     0.84      0.00        2     0.00     0.00  Class#new
+```
+
+使用分析器我们可以快速定位和修复瓶颈。记住在检查代码时不要使用分析器，由于分析器出报告将速度降低也会顶盖其他问题。
+
+Ruby 是一种透明度高且表达力强的语言，但它并不能解决程序员使用其他语言的通病，比如创建不需要的对象，执行不需要的过程，以及在生成臃肿的代码。
+
+## 调试命令
+
+| Command                    | Comment                                                                                                |
+|----------------------------|--------------------------------------------------------------------------------------------------------|
+| b[reak] [file:]line        | Set breakpoint at given line in file (default current file).                                           |
+| b[reak] [file:]name        | Set breakpoint at method in file.                                                                      |
+| b[reak]                    | Display breakpoints and watchpoints.                                                                   |
+| wat[ch] expr               | Break when expression becomes true.                                                                    |
+| del[ete] [nnn]             | Delete breakpoint nnn (default all).                                                                   |
+| disp[lay] expr             | Display value of nnn every time debugger gets control.                                                 |
+| disp[lay]                  | Show current displays.                                                                                 |
+| undisp[lay] [nnn]          | Remove display (default all).                                                                          |
+| c[ont]                     | Continue execution.                                                                                    |
+| s[tep] nnn=1               | Execute next nnn lines, stepping into methods.                                                         |
+| n[ext] nnn=1               | Execute next nnn lines, stepping over methods.                                                         |
+| fi[nish]                   | Finish execution of the current function.                                                              |
+| q[uit]                     | Exit the debugger.                                                                                     |
+| w[here]                    | Display current stack frame.                                                                           |
+| f[rame]                    | Synonym for where.                                                                                     |
+| l[ist] [start--end]        | List source lines from start to end.                                                                   |
+| up nnn=1                   | Move up nnn levels in the stack frame.                                                                 |
+| down nnn=1                 | Move down nnn levels in the stack frame.                                                               |
+| v[ar] g[lobal]             | Display global variables.                                                                              |
+| v[ar] l[ocal]              | Display local variables.                                                                               |
+| v[ar] i[stance] obj        | Display instance variables of obj.                                                                     |
+| v[ar] c[onst] Name         | Display constants in class or module name.                                                             |
+| m[ethod] i[nstance] obj    | Display instance methods of obj.                                                                       |
+| m[ethod] Name              | Display instance methods of the class or module name.                                                  |
+| th[read] l[ist]            | List all threads.                                                                                      |
+| th[read] [c[ur[rent]]]     | Display status of current thread.                                                                      |
+| th[read] [c[ur[rent]]] nnn | Make thread nnn current and stop it.                                                                   |
+| th[read] stop nnn          | Make thread nnn current and stop it.                                                                   |
+| th[read] resume nnn        | Resume thread nnn.                                                                                     |
+| [p] expr                   | Evaluate expr in the current context. expr may include assignment to variables and method invocations. |
+| empty                      | A null command repeats the last command.                                                               |
 
 ****
 
